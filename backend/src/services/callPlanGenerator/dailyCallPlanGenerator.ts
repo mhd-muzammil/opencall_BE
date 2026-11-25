@@ -128,7 +128,7 @@ function countUnmatchedRows(
   ).length;
 }
 
-function initialCarryForwardMetadata(): ManualCarryForwardRowMetadata {
+export function initialCarryForwardMetadata(): ManualCarryForwardRowMetadata {
   return {
     carriedForwardFields: [],
     manualFieldsCompleted: false,

@@ -29,6 +29,7 @@ import { forbidden, notFound, unprocessableEntity } from "../../utils/httpError.
 import { findAllowedRegionIdsForUser } from "../rbac/regionAccessService.js";
 import { aspCodesForRegion } from "../rbac/regionRowAccess.js";
 import { parseAcerCallsText, type ParsedAcerCall } from "./acerCallParser.js";
+import { addBrandCallsToTodaysReport } from "./addToTodaysReport.js";
 
 /** Most calls one paste may save — a day's calls, not an archive import. */
 export const MAX_CALLS_PER_PASTE = 200;
@@ -217,6 +218,8 @@ export interface CreateAcerCallsResult {
   reopened: BrandCall[];
   /** Case ids skipped because they are already open. */
   skippedExisting: string[];
+  /** How many of the saved calls were put on today's report (addToTodaysReport.ts). */
+  addedToTodaysReport: number;
 }
 
 /**
@@ -293,7 +296,9 @@ export async function createAcerCalls(
         skippedExisting.push(call.caseId);
       }
     }
-    return { created, reopened, skippedExisting };
+    // Onto Today's calls now, not at the next report generation.
+    const addedToTodaysReport = await addBrandCallsToTodaysReport(client, [...created, ...reopened]);
+    return { created, reopened, skippedExisting, addedToTodaysReport };
   });
 }
 

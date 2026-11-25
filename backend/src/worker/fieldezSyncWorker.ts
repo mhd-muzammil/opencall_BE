@@ -4,6 +4,7 @@ import path from "node:path";
 import { sameCalendarDay } from "./dateMatch.js";
 import { chromium, type BrowserContext, type Locator, type Page } from "playwright";
 import { runFieldezSlaSync } from "./fieldezSlaJob.js";
+import { startWatchdog, withDeadline } from "./jobDeadline.js";
 
 /**
  * Standalone worker that mirrors the manual "download a report from FieldEZ → send it to
@@ -90,6 +91,15 @@ const config = {
   // ~45 min at the default interval — long enough to ride out a FieldEZ blip, short
   // enough that a wedged worker does not quietly lose a whole afternoon.
   maxConsecutiveFailures: num("FIELDEZ_MAX_CONSECUTIVE_FAILURES", 3),
+  // The longest each job may run before it is stopped and counted as failed. A job used
+  // to be awaited with no limit, and the SLA job's ticket look-ups hung on 19 Nov 2026 and
+  // held the loop -- and the report generation behind it -- for six days (jobDeadline.ts).
+  wipTimeoutMs: num("FIELDEZ_WIP_TIMEOUT_MS", 10 * 60 * 1000),
+  closureTimeoutMs: num("FIELDEZ_CLOSURE_TIMEOUT_MS", 10 * 60 * 1000),
+  slaTimeoutMs: num("FIELDEZ_SLA_TIMEOUT_MS", 20 * 60 * 1000),
+  // No loop progress for this long and the process exits for the container to restart.
+  // Above the longest job (20 min) + settle (1 min); the 15-min wait between jobs beats.
+  watchdogMs: num("FIELDEZ_WATCHDOG_MS", 45 * 60 * 1000),
 };
 
 let isShuttingDown = false;
@@ -768,6 +778,8 @@ interface Job {
   key: string;
   reportName: string;
   intervalMs: number;
+  /** The longest one run may take before it is stopped (jobDeadline.ts). */
+  timeoutMs: number;
   run: (page: Page) => Promise<void>;
   nextRunAt: number;
 }
@@ -778,6 +790,7 @@ function buildJobs(): Job[] {
       key: "wip",
       reportName: config.reportName,
       intervalMs: config.intervalMs,
+      timeoutMs: config.wipTimeoutMs,
       run: syncWip,
       nextRunAt: 0,
     },
@@ -787,6 +800,7 @@ function buildJobs(): Job[] {
       key: "closure",
       reportName: config.closureReportName,
       intervalMs: config.closureIntervalMs,
+      timeoutMs: config.closureTimeoutMs,
       run: syncClosure,
       nextRunAt: 0,
     });
@@ -797,6 +811,7 @@ function buildJobs(): Job[] {
       // No report to name — this one asks FieldEZ's API directly.
       reportName: "open-call SLA (API)",
       intervalMs: config.slaIntervalMs,
+      timeoutMs: config.slaTimeoutMs,
       run: syncSla,
       nextRunAt: 0,
     });
@@ -905,6 +920,17 @@ async function main(): Promise<void> {
   // hours of silence nobody is watching.
   let consecutiveFailures = 0;
 
+  // The last line of defence: if the loop stops moving for any reason the time limits
+  // above did not catch, exit, and let the container's restart policy start it clean.
+  // Silence is what let 19 Nov's hang last six days.
+  const watchdog = startWatchdog({
+    maxSilenceMs: config.watchdogMs,
+    onStall: (silentForMs) => {
+      log(`watchdog: no progress for ${Math.round(silentForMs / 60000)} min — exiting so the container restarts clean`);
+      process.exit(1);
+    },
+  });
+
   try {
     while (!isShuttingDown) {
       // Drain every due job, RE-CHECKING what is due after each one finishes.
@@ -940,9 +966,19 @@ async function main(): Promise<void> {
           // A failed job may have left a modal open — and the browser may not have
           // survived at all. Start every job from a live browser on a known-good
           // page, re-logging in if the FieldEZ session lapsed.
-          const live = await ensureBrowser();
-          await ensureReportsPage(live);
-          await job.run(live);
+          //
+          // All of it under the job's time limit: a run that never finishes is a
+          // failure like any other, so the browser it hung in is closed below and the
+          // next job still gets its turn.
+          await withDeadline(
+            (async () => {
+              const live = await ensureBrowser();
+              await ensureReportsPage(live);
+              await job.run(live);
+            })(),
+            job.timeoutMs,
+            `[${job.key}]`,
+          );
           consecutiveFailures = 0;
         } catch (error) {
           failed = true;
@@ -951,6 +987,7 @@ async function main(): Promise<void> {
           // Schedule off completion, so a slow cycle never queues up behind itself
           // — and so a job can never be immediately due again inside this loop.
           job.nextRunAt = Date.now() + job.intervalMs;
+          watchdog.beat();
         }
 
         if (failed) {
@@ -958,8 +995,12 @@ async function main(): Promise<void> {
           // Past a single blip, assume the browser is part of the problem: a wedged
           // renderer or a half-dead context survives `goto` and then fails every
           // cycle after it. Relaunching costs seconds; inheriting a dead one costs
-          // every cycle that follows.
-          await closeBrowser();
+          // every cycle that follows. Closing it is also what fails the Playwright calls
+          // a timed-out job was still waiting on. A browser that will not even close is
+          // past saving in-process.
+          await withDeadline(closeBrowser(), 60_000, "closing the browser").catch(() => {
+            throw new Error("the browser would not close — exiting so the container restarts clean");
+          });
           if (consecutiveFailures >= config.maxConsecutiveFailures) {
             throw new Error(
               `${consecutiveFailures} cycles in a row failed — exiting so the container restarts clean`,
@@ -974,8 +1015,10 @@ async function main(): Promise<void> {
       const nextJob = jobs.find((job) => job.nextRunAt === nextAt);
       log(`next job (${nextJob?.key ?? "?"}) in ${Math.round(wait / 60000)} min`);
       await interruptibleSleep(wait);
+      watchdog.beat();
     }
   } finally {
+    watchdog.stop();
     await closeBrowser();
   }
 }
