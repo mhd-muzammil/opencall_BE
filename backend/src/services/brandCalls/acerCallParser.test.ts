@@ -162,6 +162,30 @@ describe("parseAcerCallsText", () => {
   });
 });
 
+// Acer's view from 27 Nov 2026: a "VENDOR" column after Primary Contact.
+const WITH_VENDOR = [
+  ["1000001C", "SCHOOL A HITECH", "Veriton M4670G", "DT COMMERCIAL", "UD33LSI000000000010700", "CANT POWER ON SYSTEM", "In Warranty", "SCHOOL A HITECH LAB 601102 9000000001 9000000002", "601102", "", "91-9000000001", "VENDOR"],
+  ["1000002C", "SCHOOL B SMART CL", "Veriton M4670G", "DT COMMERCIAL", "UD33LSI000000000020700", "CANT POWER ON SYSTEM", "In Warranty", "SCHOOL B SMART CLASS 601201 9000000003 9000000004", "601201", "91-9000000003", "91-9000000003", "VENDOR"],
+  ["1000003C", "OFFICE C", "VT X4240G", "DT COMMERCIAL", "UXVTUSI00000000030700", "CANT POWER ON SYSTEM", "In Warranty", "OFFICE C, MAIN ROAD, TOWN- PIN6012", "601201", "7000000005", "91-9000000006", "VENDOR"],
+];
+
+describe("parseAcerCallsText with the VENDOR column", () => {
+  for (const separator of ["\t", "    "]) {
+    it(`keeps VENDOR out of the contacts (${separator === "\t" ? "tabs" : "spaces"})`, () => {
+      const text = WITH_VENDOR.map((cells) => cells.join(separator)).join("\n");
+      const [a, b, c] = parseAcerCallsText(text).calls;
+
+      expect(a).toMatchObject({ primaryContact: "9000000001", altContact: "9000000002" });
+      // Alt repeating the primary is dropped; the other number in the address is used.
+      expect(b).toMatchObject({ primaryContact: "9000000003", altContact: "9000000004" });
+      expect(c).toMatchObject({ primaryContact: "9000000006", altContact: "7000000005" });
+      for (const call of [a, b, c]) {
+        expect(call?.warnings.filter((w) => /contact/i.test(w))).toEqual([]);
+      }
+    });
+  }
+});
+
 describe("normalizeIndianPhone", () => {
   it("drops the 91 country code and punctuation", () => {
     expect(normalizeIndianPhone("91-9444810595")).toBe("9444810595");

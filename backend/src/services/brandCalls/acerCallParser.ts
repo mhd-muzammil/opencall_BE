@@ -155,6 +155,11 @@ export function normalizeIndianPhone(value: string): string {
   return digits;
 }
 
+/** A contact cell that holds one phone number ("91-9444810595", "9444810595", "044 2345678"). */
+function isPhoneCell(cell: string): boolean {
+  return /^[+\d][\d\s-]{7,}$/.test(cell.trim()) && cell.replace(/\D/g, "").length <= 13;
+}
+
 /** Ten-digit mobile numbers written into a free-text address. */
 function mobileNumbersIn(text: string): string[] {
   return [...text.matchAll(/(?<!\d)[6-9]\d{9}(?!\d)/g)].map((match) => match[0]);
@@ -292,13 +297,21 @@ function parseCallLine(
   }
 
   // After the pincode: [Alt Contact, Primary Contact], or just [Primary Contact]
-  // when the empty Alt Contact column was lost on the way.
-  const nonEmptyContacts = contacts.filter((cell) => cell !== "");
-  if (contacts.length >= 2) {
-    call.altContact = normalizeIndianPhone(contacts.slice(0, -1).filter(Boolean).join(" "));
-    call.primaryContact = normalizeIndianPhone(contacts[contacts.length - 1] ?? "");
-  } else if (nonEmptyContacts.length === 1) {
-    call.primaryContact = normalizeIndianPhone(nonEmptyContacts[0] ?? "");
+  // when the empty Alt Contact column was lost on the way. Since 27 Nov 2026 the
+  // portal also adds a column after them ("VENDOR"), so only cells that are phone
+  // numbers count — taking the last cell as the primary put "VENDOR" there and
+  // glued both numbers into one 20-digit Alt Contact.
+  const phones = contacts.filter(isPhoneCell).map(normalizeIndianPhone);
+  if (phones.length >= 2) {
+    call.primaryContact = phones[phones.length - 1] ?? "";
+    call.altContact =
+      phones.slice(0, -1).find((phone) => phone !== call.primaryContact) ?? "";
+  } else if (phones.length === 1) {
+    call.primaryContact = phones[0] ?? "";
+  } else {
+    // No number at all: keep whatever was typed in the last column, as before.
+    const typed = contacts.filter((cell) => cell !== "");
+    if (typed.length === 1) call.primaryContact = normalizeIndianPhone(typed[0] ?? "");
   }
 
   finishCall(call);
