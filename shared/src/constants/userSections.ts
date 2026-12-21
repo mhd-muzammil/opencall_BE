@@ -30,6 +30,7 @@ export const USER_SECTIONS: readonly UserSectionOption[] = [
   { key: "record-format", label: "Record Format", group: "Data & Operations" },
   { key: "warranty", label: "Warranty Lookup", group: "Data & Operations" },
   { key: "renewal-pipeline", label: "Renewal Pipeline", group: "Data & Operations" },
+  { key: "customer-check-status", label: "Customer Check Status", group: "Data & Operations" },
   { key: "productivity", label: "Engineer Productivity", group: "Dashboards" },
   { key: "live-tracking", label: "Live Tracking", group: "Dashboards" },
 ];

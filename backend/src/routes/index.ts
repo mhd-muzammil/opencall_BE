@@ -26,6 +26,7 @@ import { payrollTrackingRouter } from "./payrollTrackingRoutes.js";
 import { fieldezSlaRouter } from "./fieldezSlaRoutes.js";
 import { renderwaysTicketingRouter } from "./renderwaysTicketingRoutes.js";
 import { brandCallRouter } from "./brandCallRoutes.js";
+import { customerCheckRouter } from "./customerCheckRoutes.js";
 
 export const apiRouter = Router();
 
@@ -60,3 +61,5 @@ apiRouter.use("/payroll-tracking", payrollTrackingRouter);
 apiRouter.use("/fieldez-sla", fieldezSlaRouter);
 // Ticketing System: Renderways (RTPL customer app) customers and tickets, read live. SUPER_ADMIN only.
 apiRouter.use("/ticketing", renderwaysTicketingRouter);
+// Customer Check Status: look a call up and see everything known about it. Read only.
+apiRouter.use("/customer-check", customerCheckRouter);
