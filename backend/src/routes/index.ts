@@ -28,6 +28,7 @@ import { renderwaysTicketingRouter } from "./renderwaysTicketingRoutes.js";
 import { brandCallRouter } from "./brandCallRoutes.js";
 import { customerCheckRouter } from "./customerCheckRoutes.js";
 import { acerClosedCallsRouter } from "./acerClosedCallsRoutes.js";
+import { renderwaysTicketsRouter } from "./renderwaysTicketsRoutes.js";
 
 export const apiRouter = Router();
 
@@ -66,3 +67,5 @@ apiRouter.use("/ticketing", renderwaysTicketingRouter);
 apiRouter.use("/customer-check", customerCheckRouter);
 // The Acer tab of the Closed Calls page. Read only.
 apiRouter.use("/acer-closed-calls", acerClosedCallsRouter);
+// The Renderways Ticket tab of the Open Call Report. Read only. SUPER_ADMIN only.
+apiRouter.use("/renderways-tickets", renderwaysTicketsRouter);
