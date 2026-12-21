@@ -10,6 +10,7 @@ import type {
   ClosureEntry,
   StatusRow,
 } from "../services/customerCheck/customerCheckStatus.js";
+import { CLOSED_BY_NAME, closedByText, JOIN_CLOSED_BY } from "./acerClosedBy.js";
 
 /**
  * Everything the Customer Check Status page reads. It writes nothing, and it runs on the
@@ -541,6 +542,7 @@ export interface AcerCall {
   ticketId: string;
   closedAt: string | null;
   closedStatus: string | null;
+  /** The login that set the closed status, by name. */
   closedBy: string | null;
   reopenedAt: string | null;
   serviceType: string;
@@ -560,6 +562,7 @@ export async function findAcerCalls(
     closed_at: string | null;
     closed_status: string | null;
     closed_by: string | null;
+    closed_by_name: string | null;
     reopened_at: string | null;
     service_type: string;
     issue_description: string;
@@ -569,11 +572,13 @@ export async function findAcerCalls(
     alt_contact: string;
   }>(
     `
-      SELECT ticket_id, to_json(closed_at)#>>'{}' AS closed_at, closed_status, closed_by,
-             to_json(reopened_at)#>>'{}' AS reopened_at, service_type, issue_description,
-             warranty_status, full_address, pincode, alt_contact
-        FROM brand_calls
-       WHERE ticket_id = ANY($1::text[]) AND deleted_at IS NULL
+      SELECT b.ticket_id, to_json(b.closed_at)#>>'{}' AS closed_at, b.closed_status, b.closed_by,
+             ${CLOSED_BY_NAME} AS closed_by_name,
+             to_json(b.reopened_at)#>>'{}' AS reopened_at, b.service_type, b.issue_description,
+             b.warranty_status, b.full_address, b.pincode, b.alt_contact
+        FROM brand_calls b
+        ${JOIN_CLOSED_BY}
+       WHERE b.ticket_id = ANY($1::text[]) AND b.deleted_at IS NULL
     `,
     [[...ticketIds]],
   );
@@ -581,7 +586,7 @@ export async function findAcerCalls(
     ticketId: row.ticket_id,
     closedAt: row.closed_at,
     closedStatus: row.closed_status,
-    closedBy: row.closed_by,
+    closedBy: closedByText(row),
     reopenedAt: row.reopened_at,
     serviceType: row.service_type.trim(),
     issueDescription: row.issue_description.trim(),

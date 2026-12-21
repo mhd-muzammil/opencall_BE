@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PoolClient } from "pg";
 import {
+  findAcerCalls,
   findCallsInOlderReports,
   findDayRows,
   findFieldezFileRows,
@@ -106,6 +107,38 @@ describe("findDayRows", () => {
     expect(rows).toEqual([
       expect.objectContaining({ day: "2026-12-20", madeAt: "early", flexStatus: "Elevated" }),
     ]);
+  });
+});
+
+describe("findAcerCalls", () => {
+  const closedBy = async (row: Record<string, unknown>) => {
+    query.mockResolvedValue({
+      rows: [
+        {
+          ticket_id: "ACER-1877563C",
+          service_type: "Onsite",
+          issue_description: "No display",
+          warranty_status: "In Warranty",
+          full_address: "1, Main Road",
+          pincode: "636001",
+          alt_contact: "",
+          ...row,
+        },
+      ],
+    });
+    const [call] = await findAcerCalls(client, ["ACER-1877563C"]);
+    return call?.closedBy;
+  };
+
+  it("names the login that closed the call, and never shows its id", async () => {
+    expect(await closedBy({ closed_by: "USER:u-1", closed_by_name: " divya " })).toBe("divya");
+    for (const kind of ["USER", "SPECIAL_ACCESS", "VENDOR_ACCESS"]) {
+      expect(sql()).toContain(`b.closed_by = '${kind}:' ||`);
+    }
+    expect(await closedBy({ closed_by: "VENDOR_ACCESS:v-1", closed_by_name: null })).toBe(
+      "Deleted login",
+    );
+    expect(await closedBy({ closed_by: null, closed_by_name: null })).toBe("");
   });
 });
 
