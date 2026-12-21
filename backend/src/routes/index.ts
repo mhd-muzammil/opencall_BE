@@ -27,6 +27,7 @@ import { fieldezSlaRouter } from "./fieldezSlaRoutes.js";
 import { renderwaysTicketingRouter } from "./renderwaysTicketingRoutes.js";
 import { brandCallRouter } from "./brandCallRoutes.js";
 import { customerCheckRouter } from "./customerCheckRoutes.js";
+import { acerClosedCallsRouter } from "./acerClosedCallsRoutes.js";
 
 export const apiRouter = Router();
 
@@ -63,3 +64,5 @@ apiRouter.use("/fieldez-sla", fieldezSlaRouter);
 apiRouter.use("/ticketing", renderwaysTicketingRouter);
 // Customer Check Status: look a call up and see everything known about it. Read only.
 apiRouter.use("/customer-check", customerCheckRouter);
+// The Acer tab of the Closed Calls page. Read only.
+apiRouter.use("/acer-closed-calls", acerClosedCallsRouter);
