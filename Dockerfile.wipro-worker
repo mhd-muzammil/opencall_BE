@@ -1,0 +1,47 @@
+# syntax=docker/dockerfile:1.7
+
+# The Wipro WhatsApp reader. A browser of its own stays linked to WhatsApp Web, reads the two
+# Wipro groups and keeps what is written there in the database, for the Wipro tab of the Open
+# Call Report. It sends nothing. Like the FieldEZ worker, a Playwright process kept apart from
+# the API image. Only DATABASE_URL has to be set.
+#
+# The base image tag MUST track the `playwright` version in backend/package.json
+# (1.49.1) — the browsers baked into the image are matched to that client.
+ARG PLAYWRIGHT_VERSION=v1.49.1-jammy
+ARG PNPM_VERSION=9.15.0
+
+FROM mcr.microsoft.com/playwright:${PLAYWRIGHT_VERSION}
+
+ARG PNPM_VERSION
+# NODE_ENV is deliberately NOT set to production here: pnpm would then skip
+# devDependencies (typescript/tsc) and the build below would fail.
+ENV PNPM_HOME="/pnpm" \
+    PATH="/pnpm:$PATH" \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
+WORKDIR /app
+
+RUN npm install -g pnpm@${PNPM_VERSION}
+
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
+COPY backend/package.json backend/package.json
+COPY shared/package.json shared/package.json
+
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --prod=false
+
+COPY shared shared
+COPY backend backend
+
+RUN pnpm --filter @opencall/shared build \
+    && pnpm --filter @opencall/api build
+
+# The browser profile holds the link to the phone. MOUNT A VOLUME ON /data, or the phone has
+# to be linked again after every deploy.
+ENV WIPRO_PROFILE_DIR=/data/wipro-whatsapp
+RUN mkdir -p /data/wipro-whatsapp \
+    && chown -R pwuser:pwuser /data /app
+
+USER pwuser
+
+CMD ["node", "backend/dist/worker/wiproWhatsappWorker.js"]

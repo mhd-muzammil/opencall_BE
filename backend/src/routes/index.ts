@@ -29,6 +29,7 @@ import { brandCallRouter } from "./brandCallRoutes.js";
 import { customerCheckRouter } from "./customerCheckRoutes.js";
 import { acerClosedCallsRouter } from "./acerClosedCallsRoutes.js";
 import { renderwaysTicketsRouter } from "./renderwaysTicketsRoutes.js";
+import { wiproCallsRouter } from "./wiproCallsRoutes.js";
 
 export const apiRouter = Router();
 
@@ -69,3 +70,5 @@ apiRouter.use("/customer-check", customerCheckRouter);
 apiRouter.use("/acer-closed-calls", acerClosedCallsRouter);
 // The Renderways Ticket tab of the Open Call Report. Read only. SUPER_ADMIN only.
 apiRouter.use("/renderways-tickets", renderwaysTicketsRouter);
+// The Wipro tab of the Open Call Report: calls from two WhatsApp groups. SUPER_ADMIN only.
+apiRouter.use("/wipro-calls", wiproCallsRouter);
