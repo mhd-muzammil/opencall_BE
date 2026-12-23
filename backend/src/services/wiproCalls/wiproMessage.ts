@@ -9,11 +9,15 @@
  * Version 2, 22 Dec 2026, from the groups' real messages: Wipro-Omega's form (its labels for the
  * person and the place, its customer's details sent in a message of their own) and
  * Wipro-Bank Project's rows copied from a sheet (wiproBranchRows.ts).
+ *
+ * Version 3, 23 Dec 2026: Wipro-Bank Project's rows of WO and INC tickets, a call each
+ * (wiproTicketRows.ts).
  */
 import { readBranchRows } from "./wiproBranchRows.js";
+import { readTicketRows } from "./wiproTicketRows.js";
 
 /** Raise it when a rule changes: the reader then goes through every stored message again. */
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
 export interface Detail {
   label: string;
@@ -106,7 +110,7 @@ function ticketsOfLabel(value: string): string[] {
 /** The calls one message is about. Empty when it names no ticket. */
 export function readTickets(message: string): MessageTicket[] {
   // Rows of a sheet keep their columns in the TABs, which plainText makes spaces.
-  const rows = readBranchRows(message);
+  const rows = [...readBranchRows(message), ...readTicketRows(message)];
   if (rows.length > 0) {
     // An INC ticket written beside the rows is a call too, as it was before rows were read. Only
     // Wipro's own numbers: what the rows' cells hold is never taken for a ticket.

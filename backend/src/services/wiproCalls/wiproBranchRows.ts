@@ -219,7 +219,7 @@ const stillOpen = (cell: string): string | null =>
   (cell.match(/"/g)?.length ?? 0) % 2 === 1 ? cell : null;
 
 /** A cell without the quote that Excel puts round a cell with a line break, if one is left. */
-function clean(cell: string): string {
+export function clean(cell: string): string {
   let text = cell.replace(/\s+/g, " ").trim();
   if ((text.match(/"/g)?.length ?? 0) % 2 === 1) {
     text = text.replace(/^"|"$/g, "").trim();
@@ -245,7 +245,7 @@ function spacedCells(line: string, header: readonly string[] | null): string[] |
  * such a cell is read up to its closing quote. When a quote is never closed, or runs on into the
  * next row, it was not Excel's and the message is read line by line as it stands.
  */
-function sheetLines(message: string): string[] {
+export function sheetLines(message: string): string[] {
   const text = message.replace(/\r\n?/g, "\n");
   const lines: string[] = [];
   let current = "";

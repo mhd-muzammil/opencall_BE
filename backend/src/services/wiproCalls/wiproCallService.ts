@@ -103,6 +103,16 @@ const VIEWS = {
   all: "TRUE",
 };
 
+/**
+ * Where a call stands in the message that raised it, so that the calls of one sheet are listed
+ * in its order of rows: the place of its number as a cell of its own (TAB or line apart), 0
+ * when it is not one. Calls of different messages are apart already by when they were raised.
+ */
+const ROW_IN_MESSAGE = `(SELECT strpos(
+     E'\\n' || regexp_replace(upper(m.body), '[ \\r]*[\\t\\n][ \\r]*', E'\\n', 'g') || E'\\n',
+     E'\\n' || c.ticket_id || E'\\n')
+   FROM wipro_messages m WHERE m.ticket_ids @> ARRAY[c.ticket_id] ORDER BY m.sent_at, m.id LIMIT 1)`;
+
 const ListQuery = z.object({
   view: z.enum(["open", "closed", "all", "messages"]).catch("open"),
   search: z
@@ -141,7 +151,7 @@ export async function listWiproCalls(input: unknown): Promise<WiproCallList> {
     `FROM wipro_calls c WHERE ${VIEWS[view]}
        AND ($1 = '' OR concat_ws(' ', c.ticket_id, c.engineer, c.status, c.remarks) ILIKE $1
          OR EXISTS (SELECT 1 ${ITS_MESSAGES} AND (m.body ILIKE $1 OR m.sender ILIKE $1)))`,
-    `${view === "closed" ? "c.closed_at" : "c.raised_at"} DESC, c.ticket_id DESC`,
+    `${view === "closed" ? "c.closed_at" : "c.raised_at"} DESC, ${ROW_IN_MESSAGE}, c.ticket_id DESC`,
     [pattern],
     page,
   );
