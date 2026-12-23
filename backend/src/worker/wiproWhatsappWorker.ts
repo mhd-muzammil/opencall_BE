@@ -12,8 +12,9 @@ import {
   saveMessages,
   takeLinkRequest,
 } from "../services/wiproCalls/wiproStore.js";
+import { readingAcerToo } from "./acerWhatsappNews.js";
 import { startWatchdog } from "./jobDeadline.js";
-import { askForLinkCode, lookAt, readGroups, type Screen } from "./whatsappWeb.js";
+import { askForLinkCode, lookAt, type Screen } from "./whatsappWeb.js";
 
 /**
  * Fills the Wipro tab of the Open Call Report: stays linked to WhatsApp Web, reads the Wipro
@@ -221,9 +222,11 @@ async function newsReader(db: pg.Client, page: Page): Promise<() => Promise<stri
   });
   /** Every message as it was last given to the database, by id. */
   const given = new Map<string, string>();
+  // The Acer group in the same look, kept apart from these (acerWhatsappNews.ts).
+  const readAll = await readingAcerToo(db, GROUPS, log);
 
   return async () => {
-    const read = await readGroups(page, wanted);
+    const read = await readAll(page, wanted);
     if ("problem" in read) {
       await reportReader(db, { state: "starting" });
       return read.problem;

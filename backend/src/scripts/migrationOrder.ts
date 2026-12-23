@@ -83,6 +83,7 @@ export const MIGRATION_SCRIPTS: readonly string[] = [
   "applyQuotationRemarksMigration", // 073 a remark on a quotation or a waiting one (FK quotations, quotation_drafts)
   "applyBrandCallsMigration", // 074 Acer (and later brands) calls pasted in by a SUPER_ADMIN
   "applyWiproCallsMigration", // 075 Wipro calls read from two WhatsApp groups
+  "applyAcerWhatsappMigration", // 076 Acer calls read from the WhatsApp group "Renderways- Acer"
 ];
 
 /**

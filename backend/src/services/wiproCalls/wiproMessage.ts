@@ -5,10 +5,15 @@
  * INC-2026-1215-0467 Problem Desc : Hello Team…") and the other group's way of writing was
  * not. So none belongs to one group: a message is read as "Label : value" lines, and one that
  * names no ticket is left for a person to read.
+ *
+ * Version 2, 22 Dec 2026, from the groups' real messages: Wipro-Omega's form (its labels for the
+ * person and the place, its customer's details sent in a message of their own) and
+ * Wipro-Bank Project's rows copied from a sheet (wiproBranchRows.ts).
  */
+import { readBranchRows } from "./wiproBranchRows.js";
 
 /** Raise it when a rule changes: the reader then goes through every stored message again. */
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
 
 export interface Detail {
   label: string;
@@ -19,6 +24,8 @@ export interface MessageTicket {
   ticketId: string;
   /** What the message says about it, as written and in that order. */
   details: Detail[];
+  /** The columns, when the message says them outright: a row of a sheet. */
+  summary?: CallSummary;
 }
 
 /** The details a list has columns for. "" where the message does not say. */
@@ -29,12 +36,17 @@ export interface CallSummary {
   address: string;
 }
 
-type Kind = "ticket" | keyof CallSummary;
+/** "title": a problem's few words, put before its description. */
+type Kind = "ticket" | "title" | keyof CallSummary;
 
 /** The first that matches the label's bare words decides. null: a detail without a column. */
 const KINDS: readonly [Kind | null, RegExp][] = [
   // Who or when, not what: "Issue reported by", "Ticket date".
   [null, /\b(?:by|on|at|date|time|status|priority|severity)$/],
+  // Wipro-Omega's form says where the person works and who they are on the payroll: "User
+  // Working From : WFH", "Contact person EMP ID : 1000123", "Work Location : Omega.Office".
+  [null, /\b(?:working from|emp(?:loyee)? ?(?:id|code|no)|otp|work location|delivery unit|lro)\b/],
+  ["title", /^(?:title|subject)$/],
   [
     "ticket",
     /^(?:(?:wipro|customer|client|new) )?(?:ticket|incident|inc|docket|case|call|complaint|request|service request|sr|work ?order|wo|reference|ref)(?: (?:id|no|num|number|ref|reference))+$|^(?:ticket|incident|docket)$/,
@@ -53,7 +65,7 @@ const KINDS: readonly [Kind | null, RegExp][] = [
   ["problem", /\b(?:complaint|description|desc|subject)\b/],
   [
     "customer",
-    /^name$|^contact (?:name|person)|\b(?:customer|client|user|caller|bank|school|company|spoc)\b(?! (?:code|id)$)/,
+    /^name$|^contact (?:name|person)|\b(?:customer|client|user|caller|bank|school|company|spoc|submitter)\b(?! (?:code|id)$)/,
   ],
 ];
 
@@ -93,6 +105,21 @@ function ticketsOfLabel(value: string): string[] {
 
 /** The calls one message is about. Empty when it names no ticket. */
 export function readTickets(message: string): MessageTicket[] {
+  // Rows of a sheet keep their columns in the TABs, which plainText makes spaces.
+  const rows = readBranchRows(message);
+  if (rows.length > 0) {
+    // An INC ticket written beside the rows is a call too, as it was before rows were read. Only
+    // Wipro's own numbers: what the rows' cells hold is never taken for a ticket.
+    const others = readForm(message).filter(
+      ({ ticketId }) => /^INC/.test(ticketId) && !rows.some((row) => row.ticketId === ticketId),
+    );
+    return [...rows, ...others];
+  }
+  return readForm(message);
+}
+
+/** The calls of a message read as "Label : value" lines. */
+function readForm(message: string): MessageTicket[] {
   const text = plainText(message);
   const tickets = new Map<string, Detail[]>();
   /** Whose details are being read; what is said before the first ticket is about that one. */
@@ -120,14 +147,22 @@ export function readTickets(message: string): MessageTicket[] {
 }
 
 export function summarize(details: readonly Detail[]): CallSummary {
-  const all = (kind: Kind) => [
-    ...new Set(details.filter(({ label }) => kindOf(label) === kind).map(({ value }) => value)),
-  ];
+  /** The values of one kind; those whose label matches `first` before the others. */
+  const all = (kind: Kind, first?: RegExp) => {
+    const found = details.filter(({ label }) => kindOf(label) === kind);
+    const ordered = first
+      ? [...found.filter(({ label }) => first.test(label)), ...found.filter(({ label }) => !first.test(label))]
+      : found;
+    return ordered.map(({ value }) => value);
+  };
+  const unique = (values: string[]) => [...new Set(values)];
   return {
-    problem: all("problem").join("\n"),
-    customer: all("customer").join(", "),
-    phone: all("phone").join(", "),
-    address: all("address").join(", "),
+    // The title first: the list shows a problem's first hundred letters.
+    problem: unique([...all("title"), ...all("problem")]).join("\n"),
+    customer: unique(all("customer")).join(", "),
+    phone: unique(all("phone")).join(", "),
+    // The address itself before a place: "7C, Lake View Street…" before "Chennai-III".
+    address: unique(all("address", /address/i)).join(", "),
   };
 }
 
@@ -146,11 +181,25 @@ interface Field extends Detail {
   kind: Kind | null;
 }
 
+/**
+ * A heading in a form, not a value: "Customer Details". Two words at most before it, so that a
+ * line of a mail ("Please find the below details", "PFB details") stays part of what it is in.
+ */
+const HEADING = /^(?!(?:please|pfb|kindly|find|below|following|attached)\b)\p{L}+(?: \p{L}+)? details?$/iu;
+
 function readFields(text: string): Field[] {
   const fields: Field[] = [];
+  const lines = text.split("\n");
+  // A form has a label on line after line. Then a problem is a person's words, and a label in
+  // the middle of it ("… Correct PIN Code: 600132 The previous ticket…") is not one.
+  const isForm = lines.filter((line) => readField(line) !== null).length >= 3;
   /** The field that lines without a label still belong to. */
   let open: Field | null = null;
-  for (const line of text.split("\n").flatMap(splitAtLabels)) {
+  for (const line of lines.flatMap((one) => splitAtLabels(one, isForm))) {
+    if (HEADING.test(line.trim())) {
+      open = null;
+      continue;
+    }
     const field = readField(line);
     if (field) {
       fields.push(field);
@@ -204,21 +253,62 @@ function readField(line: string): Field | null {
   return isSure ? { label, value: value.trim(), kind } : null;
 }
 
+/** The labels that are known, as a line names them: "Contact No", "Customer Name", "Address". */
+const KNOWN_LABEL =
+  "(?:(?:customer|client|user|site|branch|bank|alternate|alt|registered) )*(?:" +
+  [
+    "(?:ticket|incident|case|call|complaint|docket|request|sr|asset|serial|contact|mobile|phone) ?(?:id|no|num|number)",
+    "(?:problem|issue|fault|call|complaint) (?:desc|description|details|type)",
+    "(?:customer|contact|branch|bank|user|client|site|engineer|product|model) (?:name|person)",
+    "problem|issue|complaint|description|customer|contact|mobile|phone|address|location|city|state",
+    "pin ?code|branch|bank|priority|severity|product|model|status|remarks?|engineer|category|date",
+  ].join("|") +
+  ")\\.?";
+
 /** Labels that are looked for inside a line: some send the whole message as one. */
-const LABEL_INSIDE = new RegExp(
-  "(?<![\\p{L}\\d-])(?:(?:customer|client|user|site|branch|bank|alternate|alt|registered) )*(?:" +
-    [
-      "(?:ticket|incident|case|call|complaint|docket|request|sr|asset|serial|contact|mobile|phone) ?(?:id|no|num|number)",
-      "(?:problem|issue|fault|call|complaint) (?:desc|description|details|type)",
-      "(?:customer|contact|branch|bank|user|client|site|engineer|product|model) (?:name|person)",
-      "problem|issue|complaint|description|customer|contact|mobile|phone|address|location|city|state",
-      "pin ?code|branch|bank|priority|severity|product|model|status|remarks?|engineer|category|date",
-    ].join("|") +
-    ")\\.?(?= ?[:=])",
-  "giu",
+const LABEL_INSIDE = new RegExp("(?<![\\p{L}\\d-])" + KNOWN_LABEL + "(?= ?[:=])", "giu");
+
+/**
+ * The labels that may begin a field two spaces after another one on the same line: the known
+ * ones, and those of Wipro-Omega's customer message ("Customer ID :…  Contact :…").
+ */
+const SPACED_LABEL = new RegExp(
+  "^(?:" + KNOWN_LABEL + "|customer id|e-?mail(?: id)?|name|work location|job otp|landmark)$",
+  "iu",
 );
 
-function splitAtLabels(line: string): string[] {
+function splitAtLabels(line: string, isForm = false): string[] {
+  const first = /^[^\p{L}\d]*(\p{L}[^:=]*?)\s*[:=]/u.exec(line)?.[1] ?? "";
+  if (isForm && isLabel(first) && kindOf(first) === "problem") {
+    // Labels typed in the problem with one space are part of it; a known label two spaces on
+    // begins the next field: "Issue : No display  Contact No : 98765…".
+    return splitAtSpacedLabels(line);
+  }
+  return splitAtSpacedLabels(line).flatMap(splitAtKnownLabels);
+}
+
+/**
+ * "Customer ID :INC-…  Contact :98765…": two spaces and a known label begin the next field. Not
+ * any words before a colon: in "Address :  Door No: 12, …" and "… charging.  Customer says: …"
+ * they are part of the value. A label with nothing after it takes what follows as its value.
+ */
+function splitAtSpacedLabels(line: string): string[] {
+  const parts: string[] = [];
+  for (const part of line.trim().split(/ {2,}/)) {
+    const label = (/^(\p{L}[^:=]{0,40}?)\s*[:=]/u.exec(part)?.[1] ?? "").trim().replace(/\s+/g, " ");
+    const previous = parts[parts.length - 1];
+    if (previous === undefined) {
+      parts.push(part);
+    } else if (/^[^:=]*[:=]-?\s*$/.test(previous) || !SPACED_LABEL.test(label)) {
+      parts[parts.length - 1] = `${previous} ${part}`;
+    } else {
+      parts.push(part);
+    }
+  }
+  return parts;
+}
+
+function splitAtKnownLabels(line: string): string[] {
   const words = line.trim().replace(/ {2,}/g, " ");
   const colon = words.search(/[:=]/);
   // What the line starts with is its first label; the others are looked for behind that one.

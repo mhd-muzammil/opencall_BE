@@ -1,5 +1,11 @@
 import type { ClientBase } from "pg";
-import { readTickets, RULES_VERSION, summarize } from "./wiproMessage.js";
+import {
+  type CallSummary,
+  type Detail,
+  readTickets,
+  RULES_VERSION,
+  summarize,
+} from "./wiproMessage.js";
 
 /**
  * What the WhatsApp reader (worker/wiproWhatsappWorker.ts) keeps in the database: the messages
@@ -160,13 +166,24 @@ async function refreshCall(db: ClientBase, ticketId: string): Promise<void> {
     return;
   }
 
-  // Quoted texts too: a reply may answer a message that is older than any kept.
-  const named = messages
-    .flatMap(({ body, quotedBody }) => [body, quotedBody])
-    .flatMap((text) => readTickets(text).map((ticket) => ({ ...ticket, text })))
-    .filter((ticket) => ticket.ticketId === ticketId);
-  const details = named.find((ticket) => ticket.details.length > 0)?.details ?? [];
-  const { problem, customer, phone, address } = summarize(details);
+  // What the messages say themselves, oldest first, and then what they quote. A quote is a copy,
+  // maybe of a message as it was before an edit, so it only adds what the messages leave out:
+  // a reply may quote the form of a ticket that is older than any message kept.
+  const read = (texts: string[]) =>
+    texts
+      .flatMap((text) => readTickets(text).map((ticket) => ({ ...ticket, text })))
+      .filter((ticket) => ticket.ticketId === ticketId);
+  const fromBodies = read(messages.map(({ body }) => body));
+  const fromQuotes = read(messages.map(({ quotedBody }) => quotedBody));
+  const named = [...fromBodies, ...fromQuotes];
+  // A row of a sheet says it all, and a newer row better: the status moves on. A form says
+  // what it says first, and a later message adds what it had not said: Wipro-Omega sends the
+  // customer's name, number and address in a message of their own after the ticket.
+  const rowsOf = (tickets: typeof named) => tickets.filter((ticket) => ticket.summary).reverse();
+  const rows = [...rowsOf(fromBodies), ...rowsOf(fromQuotes)];
+  const details = mergedDetails(rows.length > 0 ? rows : named);
+  const { problem, customer, phone, address } =
+    rows.length > 0 ? filledSummary(rows) : summarize(details);
   await db.query(
     `INSERT INTO wipro_calls
        (ticket_id, group_name, raised_at, raised_by, problem, customer, phone, address, details)
@@ -189,6 +206,35 @@ async function refreshCall(db: ClientBase, ticketId: string): Promise<void> {
       JSON.stringify(details),
     ],
   );
+}
+
+/**
+ * The details of the tickets, each label from the first of them that gives it. One message may
+ * give a label more than once ("Contact", "Contact"), and keeps all of them.
+ */
+function mergedDetails(tickets: readonly { details: readonly Detail[] }[]): Detail[] {
+  const labelOf = ({ label }: Detail) => label.trim().toLowerCase();
+  const given = new Set<string>();
+  const details: Detail[] = [];
+  for (const ticket of tickets) {
+    const fresh = ticket.details.filter((detail) => !given.has(labelOf(detail)));
+    details.push(...fresh);
+    for (const detail of fresh) {
+      given.add(labelOf(detail));
+    }
+  }
+  return details;
+}
+
+/** The newest row's columns, and an older row's where the newest leaves one empty. */
+function filledSummary(newestFirst: readonly { summary?: CallSummary }[]): CallSummary {
+  const filled: CallSummary = { problem: "", customer: "", phone: "", address: "" };
+  for (const { summary } of newestFirst) {
+    for (const column of ["problem", "customer", "phone", "address"] as const) {
+      filled[column] ||= summary?.[column] ?? "";
+    }
+  }
+  return filled;
 }
 
 // ---- The reader itself -------------------------------------------------------

@@ -1,5 +1,6 @@
 import { createApp } from "./app.js";
 import { closeDatabasePool } from "./config/database.js";
+import { startAcerWhatsappScheduler } from "./services/acerWhatsapp/acerWhatsappJob.js";
 import { env } from "./config/env.js";
 import { checkDatabaseHealth } from "./services/databaseHealthService.js";
 import { startPayrollSyncScheduler } from "./services/payroll/payrollSyncScheduler.js";
@@ -14,6 +15,9 @@ const server = app.listen(env.PORT, () => {
   // they appear without any manual "Sync" click. Idempotent + no-op if Payroll
   // isn't configured.
   startPayrollSyncScheduler();
+
+  // Acer cases posted in the WhatsApp group become Acer calls by themselves.
+  startAcerWhatsappScheduler();
 
   void checkDatabaseHealth().then(async (health) => {
     if (health.connected) {

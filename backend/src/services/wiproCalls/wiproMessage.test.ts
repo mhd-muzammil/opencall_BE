@@ -201,7 +201,8 @@ describe("the summary", () => {
       problem: "Hardware\nNo display",
       customer: "Indian Bank, Ravi",
       phone: "9876543210, 9123456780",
-      address: "Anna Nagar, 12 Main Road",
+      // The line that says it is the address comes first, the branch after it.
+      address: "12 Main Road, Anna Nagar",
     });
   });
 
@@ -218,5 +219,57 @@ describe("the summary", () => {
         "Product Description: Laser printer",
       ),
     ).toEqual({ problem: "", customer: "", phone: "", address: "" });
+  });
+});
+
+describe("two spaces in a line", () => {
+  it("do not cut a value at words with a colon in it", () => {
+    expect(
+      detailsIn("Ticket Id :  INC-2026-1215-0467\nAddress :  Door No: 12, Main Road, Anna Nagar"),
+    ).toEqual({ Address: "Door No: 12, Main Road, Anna Nagar" });
+    expect(
+      detailsIn("Ticket Id :  INC-2026-1215-0467\nProblem Desc :  User: Ravi says the laptop is not charging"),
+    ).toEqual({ "Problem Desc": "User: Ravi says the laptop is not charging" });
+    expect(
+      detailsIn(
+        "Ticket Id : INC-2026-1215-0467\nProblem Desc : Laptop is not charging.  Customer says: it worked yesterday",
+      ),
+    ).toEqual({ "Problem Desc": "Laptop is not charging. Customer says: it worked yesterday" });
+  });
+
+  it("begin the next field at a label that is known, after a problem in a form too", () => {
+    expect(
+      detailsIn(
+        "Ticket Id : INC-2026-1215-0467\nCustomer : Ravi\nIssue : No display  Contact No : 9876543210\nAddress : 12 Main Road",
+      ),
+    ).toEqual({ Customer: "Ravi", Issue: "No display", "Contact No": "9876543210", Address: "12 Main Road" });
+    expect(idsIn("Customer Name: Ravi\nCity: Salem\nProblem: printer jam  Call ID: WIP/2026/00123\nContact: 9876543210")).toEqual(["WIP/2026/00123"]);
+  });
+});
+
+describe("a problem that is a whole mail", () => {
+  it("is not cut at a line that ends in 'details'", () => {
+    const mail = [
+      "Ticket Id : INC-2026-1215-0467",
+      "Problem Desc : Hello Team,",
+      "Please find the below details",
+      "The laptop is not booting after the update.",
+      "PFB details",
+      "Kindly arrange an engineer.",
+    ].join("\n");
+    expect(detailsIn(mail)).toEqual({
+      "Problem Desc":
+        "Hello Team,\nPlease find the below details\nThe laptop is not booting after the update.\nPFB details\nKindly arrange an engineer.",
+    });
+  });
+});
+
+describe("a ticket beside the rows of a sheet", () => {
+  it("is a call of its own", () => {
+    const branchRow = ["2065", "RK Salai", "CHENNAI", "Chennai North", "Bank", "31", "No 5, Main Road, Mylapore, Chennai 600004", "600004", "Ravi", "9876543210", "PAV Pending"].join("\t");
+    expect(idsIn(`INC-2026-1215-0467 please attend this branch\n${branchRow}`)).toEqual([
+      "2065",
+      "INC-2026-1215-0467",
+    ]);
   });
 });
