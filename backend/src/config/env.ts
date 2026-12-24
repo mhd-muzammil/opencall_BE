@@ -32,6 +32,12 @@ const envSchema = z.object({
   // blank the sync is simply unavailable (the region cards still work without it).
   FLEX_RAW_API_URL: z.string().url().optional().or(z.literal("")).default(""),
   FLEX_RAW_API_KEY: z.string().optional().default(""),
+  // The raw-data project's full per-call table (work_orders.json), which the Renewal
+  // Pipeline loads every machine from. Blank = derived from FLEX_RAW_API_URL's origin
+  // (https://rawdata.systimus.in/work_orders.json). A file:// URL works for local runs.
+  RENEWAL_RAW_DATA_URL: z.string().optional().default(""),
+  // "false" stops the API's background refresh of the raw-data machines (6-hourly).
+  RENEWAL_RAW_AUTO_SYNC: z.string().optional().default("true"),
   // Geocoding (migration 045). "none" is the supported default: the
   // pincode-centroid tier runs on its own, every work order still gets a
   // coordinate, and the coverage telemetry still fills — so this ships to

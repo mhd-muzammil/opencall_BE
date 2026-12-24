@@ -107,6 +107,12 @@ const FEATURE_TABLES = [
   // 074 (applyBrandCallsMigration) — Acer calls. Without it the Acer tab cannot save a
   // paste and no Acer rows reach the reports; HP is untouched (readers ask to_regclass).
   "brand_calls",
+  // 077 (applyRenewalRawDataMigration) — the Renewal Pipeline's raw-data machines. Without it
+  // the pipeline falls back to warranty-looked-up serials only (readers ask to_regclass).
+  "renewal_raw_calls",
+  "renewal_lead_index",
+  "renewal_raw_sync_state",
+  "renewal_serial_facts",
   // migrate:region-eod — the Final-EOD endpoints 500 without these.
   "region_eod_state",
   "region_productivity_snapshot",

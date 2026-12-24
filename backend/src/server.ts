@@ -4,6 +4,7 @@ import { startAcerWhatsappScheduler } from "./services/acerWhatsapp/acerWhatsapp
 import { env } from "./config/env.js";
 import { checkDatabaseHealth } from "./services/databaseHealthService.js";
 import { startPayrollSyncScheduler } from "./services/payroll/payrollSyncScheduler.js";
+import { startRenewalRawScheduler } from "./services/renewal/renewalRawSync.js";
 import { verifyRuntimeSchema } from "./services/runtime/runtimeVerificationService.js";
 
 const app = await createApp();
@@ -18,6 +19,10 @@ const server = app.listen(env.PORT, () => {
 
   // Acer cases posted in the WhatsApp group become Acer calls by themselves.
   startAcerWhatsappScheduler();
+
+  // Renewal Pipeline: load the HP raw-data machines and keep the lead index fresh, in the
+  // background (90s after boot, then 6-hourly; a bounded 10-minute refresh in between).
+  startRenewalRawScheduler();
 
   void checkDatabaseHealth().then(async (health) => {
     if (health.connected) {

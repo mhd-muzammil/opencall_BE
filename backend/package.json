@@ -79,6 +79,7 @@
     "migrate:quotation-drafts": "tsx src/scripts/applyQuotationDraftsMigration.ts",
     "migrate:quotation-remarks": "tsx src/scripts/applyQuotationRemarksMigration.ts",
     "migrate:brand-calls": "tsx src/scripts/applyBrandCallsMigration.ts",
+    "migrate:renewal-raw-data": "tsx src/scripts/applyRenewalRawDataMigration.ts",
     "migrate:wipro-calls": "tsx src/scripts/applyWiproCallsMigration.ts",
     "migrate:all": "tsx src/scripts/applyAllMigrations.ts",
     "warranty:worker": "tsx src/worker/warrantyWorker.ts",

@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   getRenewalPipelineController,
   saveRenewalLeadController,
+  syncRenewalRawDataController,
 } from "../controllers/renewalController.js";
 import { requireAuthenticatedUser } from "../middlewares/authMiddleware.js";
 import { requireRole } from "../middlewares/roleMiddleware.js";
@@ -24,4 +25,11 @@ renewalRouter.put(
   requireAuthenticatedUser,
   requireRole(["SUPER_ADMIN", "REGION_ADMIN"]),
   saveRenewalLeadController,
+);
+
+renewalRouter.post(
+  "/sync-raw",
+  requireAuthenticatedUser,
+  requireRole(["SUPER_ADMIN"]),
+  syncRenewalRawDataController,
 );

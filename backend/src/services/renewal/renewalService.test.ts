@@ -31,6 +31,23 @@ vi.mock("../../repositories/renewalLeadRepository.js", () => ({
   findWorkLocationForSerial: mocks.findWorkLocationForSerial,
 }));
 
+// Migration 077 not applied: these tests cover the legacy read path (the indexed path is
+// covered by renewalIndexedPipeline.test.ts).
+vi.mock("../../repositories/renewalRawDataRepository.js", () => ({
+  renewalRawTablesPresent: vi.fn(async () => false),
+  getRawSyncState: vi.fn(),
+}));
+vi.mock("../../repositories/renewalLeadIndexRepository.js", () => ({
+  findIndexedFacets: vi.fn(),
+  findIndexedLead: vi.fn(),
+  findIndexedLeads: vi.fn(),
+  summarizeIndexedLeads: vi.fn(),
+  upsertLeadStateWithContact: vi.fn(),
+}));
+vi.mock("../../repositories/closedCallWarrantyRepository.js", () => ({
+  warrantyTablesPresent: vi.fn(async () => true),
+}));
+
 vi.mock("../rbac/regionAccessService.js", () => ({
   findAllowedRegionsForUser: mocks.findAllowedRegionsForUser,
 }));

@@ -10,6 +10,7 @@ import {
   isFlexRawSyncConfigured,
   syncFlexRawDataFromApi,
 } from "../services/flexRawData/flexRawSyncService.js";
+import { syncRenewalRawData } from "../services/renewal/renewalRawSync.js";
 import {
   listFlexRawRecords,
   summarizeFlexRawRecords,
@@ -33,6 +34,12 @@ export const syncFlexRawDataController: RequestHandler = asyncHandler(
     }
 
     const result = await syncFlexRawDataFromApi();
+
+    // The Renewal Pipeline loads its machines from the same raw data: refresh it too, in the
+    // background (it never delays or fails this sync).
+    void syncRenewalRawData().catch((error: unknown) => {
+      console.error("[renewal] raw data refresh after Sync Raw Data failed:", error);
+    });
 
     recordActivity({
       eventType: "UPLOAD_CREATED",

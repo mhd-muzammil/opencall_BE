@@ -15,7 +15,7 @@ import {
   DEFAULT_HP_WARRANTY_URL,
   lookupWarranty,
 } from "../services/warranty/hpWarrantyClient.js";
-import { runDailyClosedCallSweep } from "../services/warranty/closedCallWarrantyService.js";
+import { runDailyClosedCallSweep, runRenewalRawSweep } from "../services/warranty/closedCallWarrantyService.js";
 
 /**
  * Standalone worker that drains the `warranty_job_items` queue.
@@ -92,6 +92,15 @@ async function maybeSweepClosedCalls(): Promise<void> {
     }
   } catch (error) {
     console.error("[warranty] closed-calls sweep failed", error);
+  }
+  // Renewal Pipeline: the rest of today's budget goes to raw-data machines, newest first.
+  try {
+    const { enqueued } = await runRenewalRawSweep();
+    if (enqueued > 0) {
+      console.log(`[warranty] renewal raw-data sweep enqueued ${enqueued} serial(s)`);
+    }
+  } catch (error) {
+    console.error("[warranty] renewal raw-data sweep failed", error);
   }
 }
 

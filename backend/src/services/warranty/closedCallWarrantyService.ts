@@ -19,6 +19,10 @@ import {
   warrantyTablesPresent,
 } from "../../repositories/closedCallWarrantyRepository.js";
 import { isNoSerialValue, normalizeSerial } from "./serialExtractor.js";
+import {
+  findRawSerialsNeedingLookup,
+  renewalRawTablesPresent,
+} from "../../repositories/renewalRawDataRepository.js";
 
 /**
  * Closed calls ↔ HP warranty. Reuses the permanent cache + the worker queue:
@@ -29,6 +33,10 @@ import { isNoSerialValue, normalizeSerial } from "./serialExtractor.js";
  */
 
 const DAILY_LOOKUP_CAP = 100;
+/** Of the daily cap, this much is never spent on raw-data machines (closed calls first). */
+const CLOSED_CALL_RESERVE = 30;
+/** Raw-data machines enqueued per hourly sweep, at most. */
+const RAW_SWEEP_MAX_PER_RUN = 15;
 
 /** Today's date in IST (YYYY-MM-DD) for the in/out-of-warranty comparison. */
 function todayIstIso(): string {
@@ -262,5 +270,33 @@ export async function runDailyClosedCallSweep(): Promise<{ enqueued: number }> {
   if (uncached.length === 0) return { enqueued: 0 };
 
   const { enqueued } = await enqueueUncached(uncached);
+  return { enqueued };
+}
+
+/**
+ * Renewal Pipeline: spend whatever is LEFT of today's lookup budget on raw-data machines HP
+ * has never been asked about, newest call first. Runs after the closed-call sweep, so closed
+ * calls always come first, and it shares the same standing job and the same daily cap — the
+ * worker is never asked for more than DAILY_LOOKUP_CAP new serials a day in total.
+ */
+export async function runRenewalRawSweep(): Promise<{ enqueued: number }> {
+  if (!(await warrantyTablesPresent())) return { enqueued: 0 };
+  if (!(await renewalRawTablesPresent())) return { enqueued: 0 };
+
+  const jobId = await getOrCreateClosedCallsJobId();
+  // Keep a reserve for closed calls that arrive later today, and trickle (the sweep runs
+  // hourly) so HP never sees a burst.
+  const remaining = Math.min(
+    RAW_SWEEP_MAX_PER_RUN,
+    Math.max(0, DAILY_LOOKUP_CAP - CLOSED_CALL_RESERVE - (await countEnqueuedTodayForJob(jobId))),
+  );
+  if (remaining === 0) return { enqueued: 0 };
+
+  const serials = (await findRawSerialsNeedingLookup(remaining)).filter(
+    (s) => s !== "" && !isNoSerialValue(s),
+  );
+  if (serials.length === 0) return { enqueued: 0 };
+
+  const { enqueued } = await enqueueUncached(serials);
   return { enqueued };
 }

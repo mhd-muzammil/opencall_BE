@@ -84,6 +84,7 @@ export const MIGRATION_SCRIPTS: readonly string[] = [
   "applyBrandCallsMigration", // 074 Acer (and later brands) calls pasted in by a SUPER_ADMIN
   "applyWiproCallsMigration", // 075 Wipro calls read from two WhatsApp groups
   "applyAcerWhatsappMigration", // 076 Acer calls read from the WhatsApp group "Renderways- Acer"
+  "applyRenewalRawDataMigration", // 077 Renewal Pipeline lists every HP raw-data machine (renewal_leads after 039)
 ];
 
 /**

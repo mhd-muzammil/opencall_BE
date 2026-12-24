@@ -4,6 +4,7 @@ import type { ClosedCallRow } from "../../repositories/closedCallWarrantyReposit
 import {
   getClosedCallWarrantyList,
   getClosedCallWarrantyStatuses,
+  runRenewalRawSweep,
 } from "./closedCallWarrantyService.js";
 
 // Real serial helpers (normalizeSerial / isNoSerialValue) run unmocked so the
@@ -17,6 +18,13 @@ const mocks = vi.hoisted(() => ({
   countEnqueuedTodayForJob: vi.fn(),
   findCachedWarranties: vi.fn(),
   insertWarrantyJobItems: vi.fn(),
+  findRawSerialsNeedingLookup: vi.fn(),
+  renewalRawTablesPresent: vi.fn(),
+}));
+
+vi.mock("../../repositories/renewalRawDataRepository.js", () => ({
+  findRawSerialsNeedingLookup: mocks.findRawSerialsNeedingLookup,
+  renewalRawTablesPresent: mocks.renewalRawTablesPresent,
 }));
 
 vi.mock("../../repositories/closedCallWarrantyRepository.js", () => ({
@@ -234,5 +242,37 @@ describe("getClosedCallWarrantyStatuses — keyed by supplied serial", () => {
     expect(byRaw[""]).toBe("NO_SERIAL");
     expect(byRaw["fresh"]).toBe("CHECKING"); // uncached → enqueued now → in-flight
     expect(res.enqueued).toBe(1); // only the one lookupable+uncached serial
+  });
+});
+
+describe("runRenewalRawSweep — raw-data machines get only the spare budget", () => {
+  beforeEach(() => {
+    mocks.warrantyTablesPresent.mockResolvedValue(true);
+    mocks.renewalRawTablesPresent.mockResolvedValue(true);
+    mocks.getOrCreateClosedCallsJobId.mockResolvedValue(JOB_ID);
+    mocks.insertWarrantyJobItems.mockImplementation(async (items: unknown[]) => items.length);
+    mocks.findRawSerialsNeedingLookup.mockImplementation(async (limit: number) =>
+      Array.from({ length: limit }, (_, i) => `RAW${i}`),
+    );
+  });
+
+  it("trickles at most 15 per run", async () => {
+    mocks.countEnqueuedTodayForJob.mockResolvedValue(0);
+    expect(await runRenewalRawSweep()).toEqual({ enqueued: 15 });
+    expect(mocks.findRawSerialsNeedingLookup).toHaveBeenCalledWith(15);
+  });
+
+  it("keeps 30 of the daily 100 for closed calls", async () => {
+    mocks.countEnqueuedTodayForJob.mockResolvedValue(62);
+    expect(await runRenewalRawSweep()).toEqual({ enqueued: 8 });
+
+    mocks.countEnqueuedTodayForJob.mockResolvedValue(70);
+    expect(await runRenewalRawSweep()).toEqual({ enqueued: 0 });
+  });
+
+  it("does nothing before migration 077", async () => {
+    mocks.renewalRawTablesPresent.mockResolvedValue(false);
+    expect(await runRenewalRawSweep()).toEqual({ enqueued: 0 });
+    expect(mocks.insertWarrantyJobItems).not.toHaveBeenCalled();
   });
 });
